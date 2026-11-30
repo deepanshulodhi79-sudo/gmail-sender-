@@ -113,7 +113,7 @@
         logs.scrollTop = logs.scrollHeight;
 
         if (i < emails.length - 1 && !isStopped) {
-          const waitTime = randomDelay(2500, 5000); // 2.5s se 5s ke beech random gap
+          const waitTime = randomDelay(500, 1000); // 2.5s se 5s ke beech random gap
           logs.innerHTML += `<div class="info">⏳ Waiting ${(waitTime / 1000).toFixed(1)}s before next mail...</div>`;
           logs.scrollTop = logs.scrollHeight;
           await sleep(waitTime);
