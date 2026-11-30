@@ -12,15 +12,11 @@
     input, textarea { width: 100%; padding: 11px 13px; margin-bottom: 14px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; outline: none; }
     input:focus, textarea:focus { border-color: #111827; }
     textarea { resize: vertical; }
-    button { width: 100%; padding: 13px; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
-    #sendBtn { background: #111827; color: #fff; }
-    #sendBtn:disabled { background: #6b7280; cursor: not-allowed; }
-    #stopBtn { background: #dc2626; color: #fff; margin-top: 10px; display: none; }
-    #stopBtn:disabled { background: #f87171; cursor: not-allowed; }
+    button { width: 100%; padding: 13px; background: #111827; color: #fff; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
+    button:disabled { background: #6b7280; cursor: not-allowed; }
     #logs { margin-top: 16px; font-size: 14px; line-height: 1.6; max-height: 180px; overflow-y: auto; }
     .ok { color: #059669; }
     .err { color: #dc2626; }
-    .warn { color: #d97706; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -32,39 +28,12 @@
     <textarea id="recipients" rows="4" placeholder="Recipients&#10;email1@gmail.com&#10;email2@gmail.com"></textarea>
     <input type="text" id="subject" placeholder="Subject" required />
     <textarea id="message" rows="5" placeholder="Message" required></textarea>
-    
     <button id="sendBtn" onclick="startSending()">Send Email</button>
-    <button id="stopBtn" onclick="stopSending()">Stop Sending</button>
-    
     <div id="logs"></div>
   </div>
 
   <script>
-    let isStopped = false;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-    function stopSending() {
-      isStopped = true;
-      const stopBtn = document.getElementById('stopBtn');
-      stopBtn.disabled = true;
-      stopBtn.innerText = 'Stopping...';
-    }
-
-    async function sendSingleMail(payload, to) {
-      try {
-        const res = await fetch('/api/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...payload, to })
-        });
-        const data = await res.json();
-        return data.success
-          ? `<div class="ok">✔ Sent to ${to}</div>`
-          : `<div class="err">✖ Failed (${to}): ${data.error}</div>`;
-      } catch (err) {
-        return `<div class="err">✖ Network Error (${to})</div>`;
-      }
-    }
 
     async function startSending() {
       const senderName = document.getElementById('senderName').value.trim();
@@ -74,8 +43,7 @@
       const message = document.getElementById('message').value.trim();
       const rawRecipients = document.getElementById('recipients').value;
       const logs = document.getElementById('logs');
-      const sendBtn = document.getElementById('sendBtn');
-      const stopBtn = document.getElementById('stopBtn');
+      const btn = document.getElementById('sendBtn');
 
       const emails = rawRecipients
         .split(/[\n,]+/)
@@ -87,47 +55,37 @@
         return;
       }
 
-      isStopped = false;
-      sendBtn.disabled = true;
-      stopBtn.style.display = 'block';
-      stopBtn.disabled = false;
-      stopBtn.innerText = 'Stop Sending';
-
+      btn.disabled = true;
       logs.innerHTML = `<div>Total ${emails.length} mails bhejne shuru ho rahe hain...</div>`;
 
-      const batchSize = 3; // Ek saath 3 mails parallel bhejega (high speed ke liye)
-      let completed = 0;
+      for (let i = 0; i < emails.length; i++) {
+        const to = emails[i];
+        btn.innerText = `Sending (${i + 1}/${emails.length})...`;
 
-      for (let i = 0; i < emails.length; i += batchSize) {
-        if (isStopped) {
-          logs.innerHTML += `<div class="warn">⚠ Sending stopped by user!</div>`;
-          break;
+        try {
+          const res = await fetch('/api/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ senderName, gmailId, appPassword, to, subject, message })
+          });
+          const data = await res.json();
+
+          if (data.success) {
+            logs.innerHTML += `<div class="ok">✔ Sent to ${to}</div>`;
+          } else {
+            logs.innerHTML += `<div class="err">✖ Failed (${to}): ${data.error}</div>`;
+          }
+        } catch (err) {
+          logs.innerHTML += `<div class="err">✖ Network Error (${to})</div>`;
         }
 
-        const batch = emails.slice(i, i + batchSize);
-        sendBtn.innerText = `Sending (${Math.min(i + batchSize, emails.length)}/${emails.length})...`;
-
-        const results = await Promise.all(
-          batch.map(to => sendSingleMail({ senderName, gmailId, appPassword, subject, message }, to))
-        );
-
-        logs.innerHTML += results.join('');
-        logs.scrollTop = logs.scrollHeight;
-        completed += batch.length;
-
-        // Agle batch se pehle sirf 300ms ka gap
-        if (completed < emails.length && !isStopped) {
-          await sleep(300);
-        }
+        // Har mail ke baad 1.5 second rukega taaki spam filter trigger na ho
+        if (i < emails.length - 1) await sleep(1500);
       }
 
-      sendBtn.disabled = false;
-      sendBtn.innerText = 'Send Email';
-      stopBtn.style.display = 'none';
-
-      if (!isStopped) {
-        logs.innerHTML += `<div><strong>Process Complete!</strong></div>`;
-      }
+      btn.disabled = false;
+      btn.innerText = 'Send Email';
+      logs.innerHTML += `<div><strong>Process Complete!</strong></div>`;
     }
   </script>
 </body>
