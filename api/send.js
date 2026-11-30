@@ -18,15 +18,18 @@ export default async function handler(req, res) {
       secure: true,
       auth: {
         user: gmailId,
-        pass: appPassword.replace(/\s+/g, ''), // Spaces hata dega
+        pass: appPassword.replace(/\s+/g, ''),
       },
     });
 
+    const fromAddress = senderName ? `"${senderName}" <${gmailId}>` : gmailId;
+
     const info = await transporter.sendMail({
-      from: senderName ? `"${senderName}" <${gmailId}>` : gmailId,
+      from: fromAddress,
+      replyTo: gmailId,
       to: to,
       subject: subject,
-      text: message, // Plain text email spam filters se bachne ke liye best hai
+      text: message,
     });
 
     return res.status(200).json({ success: true, messageId: info.messageId });
