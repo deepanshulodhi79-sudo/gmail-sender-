@@ -17,9 +17,10 @@
     #sendBtn:disabled { background: #6b7280; cursor: not-allowed; }
     #stopBtn { background: #dc2626; color: #fff; margin-top: 10px; display: none; }
     #stopBtn:disabled { background: #f87171; cursor: not-allowed; }
-    #logs { margin-top: 16px; font-size: 14px; line-height: 1.6; max-height: 180px; overflow-y: auto; }
+    #logs { margin-top: 16px; font-size: 15px; line-height: 1.6; max-height: 190px; overflow-y: auto; }
     .ok { color: #059669; }
     .err { color: #dc2626; }
+    .info { color: #4b5563; }
     .warn { color: #d97706; font-weight: 600; }
   </style>
 </head>
@@ -32,16 +33,17 @@
     <textarea id="recipients" rows="4" placeholder="Recipients&#10;email1@gmail.com&#10;email2@gmail.com"></textarea>
     <input type="text" id="subject" placeholder="Subject" required />
     <textarea id="message" rows="5" placeholder="Message" required></textarea>
-    
+
     <button id="sendBtn" onclick="startSending()">Send Email</button>
     <button id="stopBtn" onclick="stopSending()">Stop Sending</button>
-    
+
     <div id="logs"></div>
   </div>
 
   <script>
     let isStopped = false;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const randomDelay = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
     function stopSending() {
       isStopped = true;
@@ -93,31 +95,28 @@
       stopBtn.disabled = false;
       stopBtn.innerText = 'Stop Sending';
 
-      logs.innerHTML = `<div>Total ${emails.length} mails bhejne shuru ho rahe hain...</div>`;
+      logs.innerHTML = `<div class="info">Total ${emails.length} mails slow & safe mode mein bheje ja rahe hain...</div>`;
 
-      const batchSize = 3; // Ek saath 3 mails parallel bhejega (high speed ke liye)
-      let completed = 0;
+      const payload = { senderName, gmailId, appPassword, subject, message };
 
-      for (let i = 0; i < emails.length; i += batchSize) {
+      for (let i = 0; i < emails.length; i++) {
         if (isStopped) {
           logs.innerHTML += `<div class="warn">⚠ Sending stopped by user!</div>`;
           break;
         }
 
-        const batch = emails.slice(i, i + batchSize);
-        sendBtn.innerText = `Sending (${Math.min(i + batchSize, emails.length)}/${emails.length})...`;
+        const to = emails[i];
+        sendBtn.innerText = `Sending (${i + 1}/${emails.length})...`;
 
-        const results = await Promise.all(
-          batch.map(to => sendSingleMail({ senderName, gmailId, appPassword, subject, message }, to))
-        );
-
-        logs.innerHTML += results.join('');
+        const resultHtml = await sendSingleMail(payload, to);
+        logs.innerHTML += resultHtml;
         logs.scrollTop = logs.scrollHeight;
-        completed += batch.length;
 
-        // Agle batch se pehle sirf 300ms ka gap
-        if (completed < emails.length && !isStopped) {
-          await sleep(300);
+        if (i < emails.length - 1 && !isStopped) {
+          const waitTime = randomDelay(2500, 5000); // 2.5s se 5s ke beech random gap
+          logs.innerHTML += `<div class="info">⏳ Waiting ${(waitTime / 1000).toFixed(1)}s before next mail...</div>`;
+          logs.scrollTop = logs.scrollHeight;
+          await sleep(waitTime);
         }
       }
 
